@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="CAPTCHA Image Generator - Create custom reCAPTCHA-style images with your own photos and text">
+    <title>CAPTCHA Image Generator</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Animated Background -->
+    <div class="bg-animation">
+        <div class="bg-orb bg-orb-1"></div>
+        <div class="bg-orb bg-orb-2"></div>
+        <div class="bg-orb bg-orb-3"></div>
+    </div>
+
+    <!-- Header -->
+    <header class="app-header">
+        <div class="logo">
+            <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+                <rect width="32" height="32" rx="8" fill="url(#logoGrad)"/>
+                <path d="M8 12h5v5H8zM14 12h5v5h-5zM20 12h5v5h-5zM8 18h5v5H8zM14 18h5v5h-5zM20 18h5v5h-5z" fill="white" opacity="0.9"/>
+                <defs>
+                    <linearGradient id="logoGrad" x1="0" y1="0" x2="32" y2="32">
+                        <stop stop-color="#4285F4"/>
+                        <stop offset="1" stop-color="#1a5cd8"/>
+                    </linearGradient>
+                </defs>
+            </svg>
+            <span>CAPTCHA Generator</span>
+        </div>
+        <div class="header-actions">
+            <button id="themeToggle" class="icon-btn" title="Toggle Theme">
+                <svg class="icon-sun" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+                </svg>
+                <svg class="icon-moon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="app-main">
+        <!-- Controls Panel -->
+        <aside class="controls-panel">
+            <div class="panel-section">
+                <h2 class="section-title">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+                    Upload Image
+                </h2>
+                <div class="upload-zone" id="uploadZone">
+                    <input type="file" id="imageInput" accept="image/*" hidden>
+                    <div class="upload-content">
+                        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.5">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17,8 12,3 7,8"/><line x1="12" y1="3" x2="12" y2="15"/>
+                        </svg>
+                        <p>Drag & drop image here</p>
+                        <span>or click to browse</span>
+                    </div>
+                    <div class="upload-preview" id="uploadPreview" style="display:none;">
+                        <img id="previewImg" alt="Preview">
+                        <button class="remove-btn" id="removeImage" title="Remove image">×</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <h2 class="section-title">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                    Text Settings
+                </h2>
+                <div class="input-group">
+                    <label for="headerText">Header Text</label>
+                    <input type="text" id="headerText" value="Select all squares with" placeholder="Header text...">
+                </div>
+                <div class="input-group">
+                    <label for="mainText">Main Text (Bold)</label>
+                    <input type="text" id="mainText" value="Your Text" placeholder="Main bold text...">
+                </div>
+                <div class="input-group">
+                    <label for="subText">Sub Text</label>
+                    <input type="text" id="subText" value="If there are none, click skip" placeholder="Sub text...">
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <h2 class="section-title">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+                    Grid Settings
+                </h2>
+                <div class="input-group">
+                    <label>Grid Size</label>
+                    <div class="grid-size-options">
+                        <button class="grid-btn active" data-grid="3">3×3</button>
+                        <button class="grid-btn" data-grid="4">4×4</button>
+                        <button class="grid-btn" data-grid="5">5×5</button>
+                    </div>
+                </div>
+                <div class="input-group">
+                    <label for="gridGap">Grid Gap</label>
+                    <div class="range-wrapper">
+                        <input type="range" id="gridGap" min="0" max="6" value="2" step="1">
+                        <span class="range-value" id="gridGapValue">2px</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <h2 class="section-title">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+                    Style Settings
+                </h2>
+                <div class="input-group">
+                    <label for="headerColor">Header Color</label>
+                    <div class="color-input-wrapper">
+                        <input type="color" id="headerColor" value="#4285F4">
+                        <input type="text" id="headerColorText" value="#4285F4" class="color-text">
+                    </div>
+                </div>
+                <div class="input-group">
+                    <label for="verifyText">Button Text</label>
+                    <input type="text" id="verifyText" value="VERIFY" placeholder="Button text...">
+                </div>
+                <div class="input-group">
+                    <label>Thumbnail Position</label>
+                    <div class="grid-size-options">
+                        <button class="thumb-pos-btn active" data-pos="right" title="Right">Right</button>
+                        <button class="thumb-pos-btn" data-pos="left" title="Left">Left</button>
+                        <button class="thumb-pos-btn" data-pos="none" title="Hidden">None</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <h2 class="section-title">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                    Export
+                </h2>
+                <div class="export-buttons">
+                    <button id="savePng" class="btn btn-primary">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7,10 12,15 17,10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        Save as PNG
+                    </button>
+                    <button id="saveJpg" class="btn btn-secondary">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7,10 12,15 17,10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        Save as JPG
+                    </button>
+                    <button id="resetSelections" class="btn btn-outline">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1,4 1,10 7,10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                        Reset Selections
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Preview Area -->
+        <section class="preview-area">
+            <div class="preview-label">Live Preview</div>
+            <div class="captcha-wrapper" id="captchaWrapper">
+                <!-- The actual captcha card to render -->
+                <div class="captcha-card" id="captchaCard">
+                    <!-- Header -->
+                    <div class="captcha-header" id="captchaHeader">
+                        <div class="captcha-header-text">
+                            <p class="captcha-header-top" id="captchaHeaderText">Select all squares with</p>
+                            <p class="captcha-header-main" id="captchaMainText">Your Text</p>
+                            <p class="captcha-header-sub" id="captchaSubText">If there are none, click skip</p>
+                        </div>
+                        <div class="captcha-thumbnail" id="captchaThumbnail">
+                            <img id="thumbnailImg" alt="thumbnail" src="">
+                        </div>
+                    </div>
+
+                    <!-- Image Grid -->
+                    <div class="captcha-grid" id="captchaGrid">
+                        <!-- Grid tiles will be created by JS -->
+                        <div class="grid-placeholder" id="gridPlaceholder">
+                            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" opacity="0.3">
+                                <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>
+                            </svg>
+                            <p>Upload an image to get started</p>
+                        </div>
+                    </div>
+
+                    <!-- Footer -->
+                    <div class="captcha-footer">
+                        <div class="captcha-footer-icons">
+                            <button class="captcha-icon-btn" title="Reload">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="1,4 1,10 7,10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                            </button>
+                            <button class="captcha-icon-btn" title="Audio">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+                            </button>
+                            <button class="captcha-icon-btn" title="Info">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+                            </button>
+                        </div>
+                        <button class="captcha-verify-btn" id="captchaVerifyBtn">VERIFY</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Zoom controls -->
+            <div class="zoom-controls">
+                <button id="zoomOut" class="zoom-btn" title="Zoom Out">−</button>
+                <span id="zoomLevel">100%</span>
+                <button id="zoomIn" class="zoom-btn" title="Zoom In">+</button>
+                <button id="zoomFit" class="zoom-btn" title="Fit to view">Fit</button>
+            </div>
+        </section>
+    </main>
+
+    <!-- Toast Notification -->
+    <div class="toast" id="toast">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22,4 12,14.01 9,11.01"/></svg>
+        <span id="toastMessage">Image saved!</span>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
