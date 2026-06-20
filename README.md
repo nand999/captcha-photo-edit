@@ -74,7 +74,7 @@ Generate custom **reCAPTCHA-style images** with your own photos and text. Built 
 
 1. **Clone the repository**
    ```bash
-   git clone https://github.com/yourusername/captcha-image-generator.git
+   git clone https://github.com/nand999/captcha-photo-edit.git
    cd captcha-image-generator
    ```
 
