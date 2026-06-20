@@ -1,6 +1,6 @@
 /**
  * CAPTCHA Image Generator
- * Full-featured reCAPTCHA-style image editor
+ * Full-featured reCAPTCHA-style image editor with crop support
  */
 
 (function () {
@@ -9,12 +9,16 @@
     // ===== State =====
     const state = {
         image: null,
+        imageEl: null,
         gridSize: 3,
         gridGap: 2,
         headerColor: '#4285F4',
         selectedTiles: new Set(),
-        zoom: 1,
-        thumbPosition: 'right', // 'right', 'left', 'none'
+        thumbPosition: 'right',
+        aspectRatio: '1/1',
+        // Crop state
+        cropOriginalImage: null,  // original uploaded dataURL before crop
+        cropOriginalEl: null,     // original Image element
     };
 
     // ===== DOM Elements =====
@@ -53,10 +57,13 @@
         resetSelections: $('#resetSelections'),
         toast: $('#toast'),
         toastMessage: $('#toastMessage'),
-        zoomIn: $('#zoomIn'),
-        zoomOut: $('#zoomOut'),
-        zoomLevel: $('#zoomLevel'),
-        zoomFit: $('#zoomFit'),
+        // Crop modal
+        cropModal: $('#cropModal'),
+        cropCanvas: $('#cropCanvas'),
+        cropCanvasWrapper: $('#cropCanvasWrapper'),
+        cropApply: $('#cropApply'),
+        cropCancel: $('#cropCancel'),
+        cropRatioLabel: $('#cropRatioLabel'),
     };
 
     // ===== Theme =====
@@ -92,19 +99,39 @@
 
         const reader = new FileReader();
         reader.onload = (e) => {
-            state.image = e.target.result;
-            elements.previewImg.src = state.image;
-            elements.uploadPreview.style.display = 'block';
-            elements.uploadContent.style.display = 'none';
-            elements.thumbnailImg.src = state.image;
-            elements.gridPlaceholder.style.display = 'none';
-            buildGrid();
+            const dataUrl = e.target.result;
+            const img = new Image();
+            img.onload = () => {
+                // Store original and open crop modal
+                state.cropOriginalImage = dataUrl;
+                state.cropOriginalEl = img;
+                openCropModal(img, dataUrl);
+            };
+            img.src = dataUrl;
         };
         reader.readAsDataURL(file);
     }
 
+    function applyImage(dataUrl) {
+        const img = new Image();
+        img.onload = () => {
+            state.image = dataUrl;
+            state.imageEl = img;
+            elements.previewImg.src = dataUrl;
+            elements.uploadPreview.style.display = 'block';
+            elements.uploadContent.style.display = 'none';
+            elements.thumbnailImg.src = dataUrl;
+            elements.gridPlaceholder.style.display = 'none';
+            buildGrid();
+        };
+        img.src = dataUrl;
+    }
+
     function removeImage() {
         state.image = null;
+        state.imageEl = null;
+        state.cropOriginalImage = null;
+        state.cropOriginalEl = null;
         elements.previewImg.src = '';
         elements.uploadPreview.style.display = 'none';
         elements.uploadContent.style.display = 'block';
@@ -114,73 +141,378 @@
     }
 
     function clearGrid() {
-        // Remove only tiles, keep placeholder
         const tiles = elements.captchaGrid.querySelectorAll('.grid-tile');
         tiles.forEach(tile => tile.remove());
         state.selectedTiles.clear();
     }
 
+    // ============================
+    // ===== CROP MODAL LOGIC =====
+    // ============================
+
+    let crop = {
+        // Displayed image coords on canvas
+        imgX: 0, imgY: 0, imgW: 0, imgH: 0,
+        // Crop box in canvas coords
+        boxX: 0, boxY: 0, boxW: 0, boxH: 0,
+        // Interaction
+        dragging: false,
+        resizing: false,
+        resizeHandle: null,
+        dragStartX: 0, dragStartY: 0,
+        boxStartX: 0, boxStartY: 0,
+        boxStartW: 0, boxStartH: 0,
+    };
+
+    function getAspectRatioValue() {
+        const parts = state.aspectRatio.split('/');
+        return parseFloat(parts[0]) / parseFloat(parts[1]);
+    }
+
+    function openCropModal(img, dataUrl) {
+        elements.cropModal.classList.add('active');
+        const ratio = getAspectRatioValue();
+        const ratioLabel = state.aspectRatio.replace('/', ':');
+        elements.cropRatioLabel.textContent = ratioLabel;
+
+        const canvas = elements.cropCanvas;
+        const ctx = canvas.getContext('2d');
+
+        // Size the canvas to fit within the wrapper
+        const wrapperRect = elements.cropCanvasWrapper.getBoundingClientRect();
+        const maxW = wrapperRect.width - 40;
+        const maxH = wrapperRect.height - 40 || 450;
+
+        // Scale image to fit
+        let dispW, dispH;
+        const imgRatio = img.naturalWidth / img.naturalHeight;
+        if (imgRatio > maxW / maxH) {
+            dispW = Math.min(img.naturalWidth, maxW);
+            dispH = dispW / imgRatio;
+        } else {
+            dispH = Math.min(img.naturalHeight, maxH);
+            dispW = dispH * imgRatio;
+        }
+
+        canvas.width = dispW;
+        canvas.height = dispH;
+
+        crop.imgX = 0;
+        crop.imgY = 0;
+        crop.imgW = dispW;
+        crop.imgH = dispH;
+
+        // Initialize crop box centered, fitting the aspect ratio
+        let boxW, boxH;
+        if (ratio > dispW / dispH) {
+            // Crop box is wider than image proportionally
+            boxW = dispW * 0.85;
+            boxH = boxW / ratio;
+        } else {
+            boxH = dispH * 0.85;
+            boxW = boxH * ratio;
+        }
+
+        crop.boxX = (dispW - boxW) / 2;
+        crop.boxY = (dispH - boxH) / 2;
+        crop.boxW = boxW;
+        crop.boxH = boxH;
+
+        drawCrop(ctx, img, dispW, dispH);
+    }
+
+    function drawCrop(ctx, img, cw, ch) {
+        ctx.clearRect(0, 0, cw, ch);
+
+        // Draw image
+        ctx.drawImage(img, 0, 0, cw, ch);
+
+        // Dim outside crop area
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        // Top
+        ctx.fillRect(0, 0, cw, crop.boxY);
+        // Bottom
+        ctx.fillRect(0, crop.boxY + crop.boxH, cw, ch - crop.boxY - crop.boxH);
+        // Left
+        ctx.fillRect(0, crop.boxY, crop.boxX, crop.boxH);
+        // Right
+        ctx.fillRect(crop.boxX + crop.boxW, crop.boxY, cw - crop.boxX - crop.boxW, crop.boxH);
+
+        // Crop box border
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(crop.boxX, crop.boxY, crop.boxW, crop.boxH);
+
+        // Grid lines (rule of thirds)
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.lineWidth = 1;
+        const thirdW = crop.boxW / 3;
+        const thirdH = crop.boxH / 3;
+        for (let i = 1; i < 3; i++) {
+            // Vertical
+            ctx.beginPath();
+            ctx.moveTo(crop.boxX + thirdW * i, crop.boxY);
+            ctx.lineTo(crop.boxX + thirdW * i, crop.boxY + crop.boxH);
+            ctx.stroke();
+            // Horizontal
+            ctx.beginPath();
+            ctx.moveTo(crop.boxX, crop.boxY + thirdH * i);
+            ctx.lineTo(crop.boxX + crop.boxW, crop.boxY + thirdH * i);
+            ctx.stroke();
+        }
+
+        // Corner handles
+        const handleSize = 12;
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#4285F4';
+        ctx.lineWidth = 2;
+        const corners = [
+            [crop.boxX, crop.boxY],
+            [crop.boxX + crop.boxW, crop.boxY],
+            [crop.boxX, crop.boxY + crop.boxH],
+            [crop.boxX + crop.boxW, crop.boxY + crop.boxH],
+        ];
+        corners.forEach(([cx, cy]) => {
+            ctx.fillRect(cx - handleSize / 2, cy - handleSize / 2, handleSize, handleSize);
+            ctx.strokeRect(cx - handleSize / 2, cy - handleSize / 2, handleSize, handleSize);
+        });
+    }
+
+    function getCanvasCoords(e) {
+        const canvas = elements.cropCanvas;
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        return {
+            x: (e.clientX - rect.left) * scaleX,
+            y: (e.clientY - rect.top) * scaleY,
+        };
+    }
+
+    function getResizeHandle(mx, my) {
+        const handleSize = 16;
+        const corners = {
+            'tl': [crop.boxX, crop.boxY],
+            'tr': [crop.boxX + crop.boxW, crop.boxY],
+            'bl': [crop.boxX, crop.boxY + crop.boxH],
+            'br': [crop.boxX + crop.boxW, crop.boxY + crop.boxH],
+        };
+        for (const [key, [cx, cy]] of Object.entries(corners)) {
+            if (Math.abs(mx - cx) < handleSize && Math.abs(my - cy) < handleSize) {
+                return key;
+            }
+        }
+        return null;
+    }
+
+    function isInsideCropBox(mx, my) {
+        return mx >= crop.boxX && mx <= crop.boxX + crop.boxW &&
+               my >= crop.boxY && my <= crop.boxY + crop.boxH;
+    }
+
+    function clampCropBox() {
+        // Keep crop box within canvas bounds
+        crop.boxX = Math.max(0, Math.min(crop.boxX, crop.imgW - crop.boxW));
+        crop.boxY = Math.max(0, Math.min(crop.boxY, crop.imgH - crop.boxH));
+    }
+
+    function initCropInteractions() {
+        const canvas = elements.cropCanvas;
+
+        canvas.addEventListener('mousedown', (e) => {
+            const { x, y } = getCanvasCoords(e);
+            const handle = getResizeHandle(x, y);
+
+            if (handle) {
+                crop.resizing = true;
+                crop.resizeHandle = handle;
+                crop.dragStartX = x;
+                crop.dragStartY = y;
+                crop.boxStartX = crop.boxX;
+                crop.boxStartY = crop.boxY;
+                crop.boxStartW = crop.boxW;
+                crop.boxStartH = crop.boxH;
+            } else if (isInsideCropBox(x, y)) {
+                crop.dragging = true;
+                crop.dragStartX = x;
+                crop.dragStartY = y;
+                crop.boxStartX = crop.boxX;
+                crop.boxStartY = crop.boxY;
+            }
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            const { x, y } = getCanvasCoords(e);
+            const ratio = getAspectRatioValue();
+
+            if (crop.dragging) {
+                crop.boxX = crop.boxStartX + (x - crop.dragStartX);
+                crop.boxY = crop.boxStartY + (y - crop.dragStartY);
+                clampCropBox();
+                drawCrop(canvas.getContext('2d'), state.cropOriginalEl, canvas.width, canvas.height);
+
+            } else if (crop.resizing) {
+                const dx = x - crop.dragStartX;
+                const dy = y - crop.dragStartY;
+                const handle = crop.resizeHandle;
+                let newW = crop.boxStartW;
+                let newH = crop.boxStartH;
+                let newX = crop.boxStartX;
+                let newY = crop.boxStartY;
+
+                if (handle === 'br') {
+                    newW = Math.max(40, crop.boxStartW + dx);
+                    newH = newW / ratio;
+                } else if (handle === 'bl') {
+                    newW = Math.max(40, crop.boxStartW - dx);
+                    newH = newW / ratio;
+                    newX = crop.boxStartX + crop.boxStartW - newW;
+                } else if (handle === 'tr') {
+                    newW = Math.max(40, crop.boxStartW + dx);
+                    newH = newW / ratio;
+                    newY = crop.boxStartY + crop.boxStartH - newH;
+                } else if (handle === 'tl') {
+                    newW = Math.max(40, crop.boxStartW - dx);
+                    newH = newW / ratio;
+                    newX = crop.boxStartX + crop.boxStartW - newW;
+                    newY = crop.boxStartY + crop.boxStartH - newH;
+                }
+
+                // Clamp within bounds
+                if (newX >= 0 && newY >= 0 &&
+                    newX + newW <= crop.imgW && newY + newH <= crop.imgH &&
+                    newW >= 40 && newH >= 40) {
+                    crop.boxX = newX;
+                    crop.boxY = newY;
+                    crop.boxW = newW;
+                    crop.boxH = newH;
+                }
+
+                drawCrop(canvas.getContext('2d'), state.cropOriginalEl, canvas.width, canvas.height);
+
+            } else {
+                // Update cursor
+                const handle = getResizeHandle(x, y);
+                if (handle === 'tl' || handle === 'br') {
+                    canvas.style.cursor = 'nwse-resize';
+                } else if (handle === 'tr' || handle === 'bl') {
+                    canvas.style.cursor = 'nesw-resize';
+                } else if (isInsideCropBox(x, y)) {
+                    canvas.style.cursor = 'move';
+                } else {
+                    canvas.style.cursor = 'crosshair';
+                }
+            }
+        });
+
+        const stopInteraction = () => {
+            crop.dragging = false;
+            crop.resizing = false;
+            crop.resizeHandle = null;
+        };
+
+        canvas.addEventListener('mouseup', stopInteraction);
+        canvas.addEventListener('mouseleave', stopInteraction);
+    }
+
+    function applyCrop() {
+        const img = state.cropOriginalEl;
+        if (!img) return;
+
+        const canvas = elements.cropCanvas;
+
+        // Convert canvas crop coords back to original image coords
+        const scaleX = img.naturalWidth / canvas.width;
+        const scaleY = img.naturalHeight / canvas.height;
+
+        const srcX = crop.boxX * scaleX;
+        const srcY = crop.boxY * scaleY;
+        const srcW = crop.boxW * scaleX;
+        const srcH = crop.boxH * scaleY;
+
+        // Create cropped image
+        const cropCanvas = document.createElement('canvas');
+        cropCanvas.width = srcW;
+        cropCanvas.height = srcH;
+        const ctx = cropCanvas.getContext('2d');
+        ctx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, srcW, srcH);
+
+        const croppedDataUrl = cropCanvas.toDataURL('image/png');
+
+        // Close modal and apply
+        closeCropModal();
+        applyImage(croppedDataUrl);
+    }
+
+    function closeCropModal() {
+        elements.cropModal.classList.remove('active');
+    }
+
     // ===== Grid =====
     function buildGrid() {
         clearGrid();
-        if (!state.image) return;
+        if (!state.image || !state.imageEl) return;
 
         const size = state.gridSize;
+        const gap = state.gridGap;
+
         elements.captchaGrid.style.gridTemplateColumns = `repeat(${size}, 1fr)`;
-        elements.captchaGrid.style.gap = `${state.gridGap}px`;
-        elements.captchaGrid.style.padding = `${state.gridGap}px`;
+        elements.captchaGrid.style.gridTemplateRows = `repeat(${size}, 1fr)`;
+        elements.captchaGrid.style.gap = `${gap}px`;
+        elements.captchaGrid.style.padding = `${gap}px`;
 
-        const img = new Image();
-        img.onload = () => {
-            // Wait a frame so the grid has its layout dimensions
-            requestAnimationFrame(() => {
-                const gridEl = elements.captchaGrid;
-                const gridOuterSize = gridEl.offsetWidth;
-                // Content area is the total area minus outer padding on both sides
-                const gridContentSize = gridOuterSize - (state.gridGap * 2);
-                // Each tile size (the gaps between tiles are handled by CSS grid)
-                const tileSize = (gridContentSize - state.gridGap * (size - 1)) / size;
+        // Force reflow
+        void elements.captchaGrid.offsetWidth;
 
-                const imgRatio = img.naturalWidth / img.naturalHeight;
+        const img = state.imageEl;
+        const gridW = elements.captchaGrid.offsetWidth;
+        const gridH = elements.captchaGrid.offsetHeight;
 
-                // Calculate cover-fit dimensions for the image across the full grid content area
-                let renderW, renderH;
-                if (imgRatio > 1) {
-                    renderH = gridContentSize;
-                    renderW = gridContentSize * imgRatio;
-                } else {
-                    renderW = gridContentSize;
-                    renderH = gridContentSize / imgRatio;
-                }
+        if (gridW <= 0 || gridH <= 0) {
+            requestAnimationFrame(() => buildGrid());
+            return;
+        }
 
-                // Centering crop offset
-                const cropX = (renderW - gridContentSize) / 2;
-                const cropY = (renderH - gridContentSize) / 2;
+        const contentW = gridW - (gap * 2);
+        const contentH = gridH - (gap * 2);
+        const tileW = (contentW - gap * (size - 1)) / size;
+        const tileH = (contentH - gap * (size - 1)) / size;
 
-                for (let row = 0; row < size; row++) {
-                    for (let col = 0; col < size; col++) {
-                        const tile = document.createElement('div');
-                        tile.className = 'grid-tile';
-                        tile.dataset.row = row;
-                        tile.dataset.col = col;
+        // Cover-fit image over content area
+        const imgRatio = img.naturalWidth / img.naturalHeight;
+        const contentRatio = contentW / contentH;
 
-                        tile.style.backgroundImage = `url(${state.image})`;
-                        tile.style.backgroundSize = `${renderW}px ${renderH}px`;
+        let renderW, renderH;
+        if (imgRatio > contentRatio) {
+            renderH = contentH;
+            renderW = contentH * imgRatio;
+        } else {
+            renderW = contentW;
+            renderH = contentW / imgRatio;
+        }
 
-                        // Each tile's origin in the grid content area
-                        const tileOriginX = col * (tileSize + state.gridGap);
-                        const tileOriginY = row * (tileSize + state.gridGap);
+        const cropX = (renderW - contentW) / 2;
+        const cropY = (renderH - contentH) / 2;
 
-                        // Offset into the cover-fitted image
-                        tile.style.backgroundPosition = `${-(tileOriginX + cropX)}px ${-(tileOriginY + cropY)}px`;
+        for (let row = 0; row < size; row++) {
+            for (let col = 0; col < size; col++) {
+                const tile = document.createElement('div');
+                tile.className = 'grid-tile';
+                tile.dataset.row = row;
+                tile.dataset.col = col;
 
-                        tile.addEventListener('click', () => toggleTile(tile, row, col));
-                        elements.captchaGrid.appendChild(tile);
-                    }
-                }
-            });
-        };
-        img.src = state.image;
+                tile.style.backgroundImage = `url(${state.image})`;
+                tile.style.backgroundSize = `${renderW}px ${renderH}px`;
+
+                const tileX = col * (tileW + gap);
+                const tileY = row * (tileH + gap);
+
+                tile.style.backgroundPosition = `${-(tileX + cropX)}px ${-(tileY + cropY)}px`;
+
+                tile.addEventListener('click', () => toggleTile(tile, row, col));
+                elements.captchaGrid.appendChild(tile);
+            }
+        }
     }
 
     function toggleTile(tile, row, col) {
@@ -193,7 +525,6 @@
             tile.classList.add('selected');
         }
 
-        // Add click ripple animation
         tile.style.transform = 'scale(0.93)';
         setTimeout(() => {
             tile.style.transform = '';
@@ -213,16 +544,11 @@
         elements.captchaHeader.style.background = color;
         elements.headerColor.value = color;
         elements.headerColorText.value = color;
-
-        // Also update verify button
         elements.captchaVerifyBtn.style.background = color;
-
-        // Update tile selection overlay color
         updateSelectionColor(color);
     }
 
     function updateSelectionColor(color) {
-        // Dynamic CSS for tile selection color
         let styleEl = document.getElementById('dynamic-tile-style');
         if (!styleEl) {
             styleEl = document.createElement('style');
@@ -239,8 +565,23 @@
     function updateGridGap(val) {
         state.gridGap = parseInt(val);
         elements.gridGapValue.textContent = val + 'px';
-        elements.captchaGrid.style.gap = val + 'px';
-        elements.captchaGrid.style.padding = val + 'px';
+        buildGrid();
+    }
+
+    // ===== Aspect Ratio =====
+    function updateAspectRatio(ratio) {
+        state.aspectRatio = ratio;
+        elements.captchaGrid.style.aspectRatio = ratio;
+        $$('.ratio-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.ratio === ratio);
+        });
+
+        // If we have original image, re-open crop with new ratio
+        if (state.cropOriginalEl) {
+            openCropModal(state.cropOriginalEl, state.cropOriginalImage);
+        } else {
+            requestAnimationFrame(() => buildGrid());
+        }
     }
 
     // ===== Verify Button Text =====
@@ -261,19 +602,10 @@
         }
     }
 
-    // ===== Zoom =====
-    function updateZoom(newZoom) {
-        state.zoom = Math.max(0.5, Math.min(2, newZoom));
-        elements.captchaWrapper.style.transform = `scale(${state.zoom})`;
-        elements.zoomLevel.textContent = Math.round(state.zoom * 100) + '%';
-    }
-
     // ===== Save Image =====
     async function saveImage(format) {
         try {
-            // Temporarily remove selections visual for clean capture if needed
             const card = elements.captchaCard;
-
             const canvas = await html2canvas(card, {
                 scale: 3,
                 useCORS: true,
@@ -381,6 +713,20 @@
         // Grid gap
         elements.gridGap.addEventListener('input', (e) => updateGridGap(e.target.value));
 
+        // Aspect Ratio
+        $$('.ratio-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                updateAspectRatio(btn.dataset.ratio);
+            });
+        });
+
+        // Crop modal buttons
+        elements.cropApply.addEventListener('click', applyCrop);
+        elements.cropCancel.addEventListener('click', () => {
+            closeCropModal();
+            // If no image was applied yet, do nothing
+        });
+
         // Verify text
         elements.verifyText.addEventListener('input', updateVerifyText);
 
@@ -392,11 +738,6 @@
                 updateThumbnailPosition(btn.dataset.pos);
             });
         });
-
-        // Zoom
-        elements.zoomIn.addEventListener('click', () => updateZoom(state.zoom + 0.1));
-        elements.zoomOut.addEventListener('click', () => updateZoom(state.zoom - 0.1));
-        elements.zoomFit.addEventListener('click', () => updateZoom(1));
 
         // Save
         elements.savePng.addEventListener('click', () => saveImage('png'));
@@ -415,9 +756,13 @@
                 e.preventDefault();
                 resetSelections();
             }
+            // Escape to close crop modal
+            if (e.key === 'Escape' && elements.cropModal.classList.contains('active')) {
+                closeCropModal();
+            }
         });
 
-        // Also allow global paste for image upload
+        // Global paste
         document.addEventListener('paste', (e) => {
             const items = e.clipboardData?.items;
             if (items) {
@@ -435,11 +780,13 @@
     function init() {
         initTheme();
         bindEvents();
+        initCropInteractions();
 
-        // Set initial grid
         elements.captchaGrid.style.gridTemplateColumns = `repeat(${state.gridSize}, 1fr)`;
+        elements.captchaGrid.style.gridTemplateRows = `repeat(${state.gridSize}, 1fr)`;
         elements.captchaGrid.style.gap = `${state.gridGap}px`;
         elements.captchaGrid.style.padding = `${state.gridGap}px`;
+        elements.captchaGrid.style.aspectRatio = state.aspectRatio;
     }
 
     // Start
